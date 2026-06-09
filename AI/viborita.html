@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Viborita - Snake Game</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background-color: #111;
+            color: #eee;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+        }
+        h1 {
+            color: #0f0;
+            text-shadow: 0 0 10px rgba(0, 255, 0, 0.5);
+            margin-bottom: 5px;
+        }
+        canvas {
+            background-color: #000;
+            border: 2px solid #333;
+            box-shadow: 0 0 20px rgba(0, 255, 0, 0.2);
+            margin-top: 15px;
+            border-radius: 5px;
+        }
+        #score_container {
+            font-size: 24px;
+            font-weight: bold;
+            color: #0f0;
+            background: #222;
+            padding: 10px 20px;
+            border-radius: 8px;
+            border: 1px solid #444;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        .controls {
+            margin-top: 15px;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        select {
+            background-color: #222;
+            color: #0f0;
+            border: 1px solid #0f0;
+            border-radius: 5px;
+            padding: 5px 10px;
+            font-family: inherit;
+            outline: none;
+            cursor: pointer;
+        }
+        #start_btn {
+            background-color: #0f0;
+            color: #000;
+            border: none;
+            border-radius: 5px;
+            padding: 8px 15px;
+            font-weight: bold;
+            font-family: inherit;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        #start_btn:hover {
+            background-color: #0c0;
+        }
+        #start_btn:disabled {
+            background-color: #555;
+            color: #888;
+            cursor: not-allowed;
+        }
+        .instructions {
+            margin-top: 20px;
+            color: #aaa;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Juego de la Viborita</h1>
+    <div id="score_container">Puntuación: <span id="score">0</span></div>
+    <div class="controls">
+        <button id="start_btn">Iniciar Juego</button>
+        <label for="speed_select">Velocidad:</label>
+        <select id="speed_select">
+            <option value="150">Lento</option>
+            <option value="100" selected>Normal</option>
+            <option value="60">Rápido</option>
+            <option value="30">Muy Rápido</option>
+        </select>
+    </div>
+    <canvas id="game_canvas" width="400" height="400"></canvas>
+    <p class="instructions">Usa las flechas del teclado para jugar.</p>
+
+    <script>
+        const canvas = document.getElementById("game_canvas");
+        const ctx = canvas.getContext("2d");
+        const score_element = document.getElementById("score");
+        const speed_select = document.getElementById("speed_select");
+        const start_btn = document.getElementById("start_btn");
+
+        const grid_size = 20;
+        let snake = [{ x: 200, y: 200 }];
+        let food = { x: 100, y: 100 };
+        let dx = grid_size;
+        let dy = 0;
+        let score = 0;
+        let is_changing_direction = false;
+        let game_speed = 100;
+        let game_running = false;
+        
+        /**
+         * Purpose: Draws a single segment of the snake.
+         * Expected Arguments: 
+         *  - part: Object containing x and y coordinates of the segment.
+         */
+        const draw_snake_part = (part) => {
+            ctx.fillStyle = "#0f0";
+            ctx.strokeStyle = "#000";
+            ctx.fillRect(part.x, part.y, grid_size, grid_size);
+            ctx.strokeRect(part.x, part.y, grid_size, grid_size);
+        };
+
+        /**
+         * Purpose: Iterates over the snake array and draws every segment.
+         * Expected Arguments: None
+         */
+        const draw_snake = () => {
+            snake.forEach(draw_snake_part);
+        };
+
+        /**
+         * Purpose: Draws the food on the canvas.
+         * Expected Arguments: None
+         */
+        const draw_food = () => {
+            ctx.fillStyle = "#f00";
+            ctx.strokeStyle = "#000";
+            ctx.fillRect(food.x, food.y, grid_size, grid_size);
+            ctx.strokeRect(food.x, food.y, grid_size, grid_size);
+        };
+
+        /**
+         * Purpose: Updates the snake's position based on its current velocity, handles checking for food consumption, and modifies the score.
+         * Expected Arguments: None
+         */
+        const move_snake = () => {
+            const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+            snake.unshift(head);
+            
+            const has_eaten_food = head.x === food.x && head.y === food.y;
+            
+            if (has_eaten_food) {
+                score += 10;
+                score_element.innerHTML = score;
+                generate_food();
+            } else {
+                snake.pop();
+            }
+        };
+
+        /**
+         * Purpose: Randomly calculates a multiple of 20 (grid_size) bounded by the min and max coordinates.
+         * Expected Arguments:
+         *  - min: Minimum coordinate value (usually 0).
+         *  - max: Maximum coordinate value (usually width or height minus grid_size).
+         * Returns: A random coordinate aligned to the grid.
+         */
+        const random_coordinate = (min, max) => {
+            return Math.round((Math.random() * (max - min) + min) / grid_size) * grid_size;
+        };
+
+        /**
+         * Purpose: Generates a new random position for the food and ensures it does not spawn on top of the snake.
+         * Expected Arguments: None
+         */
+        const generate_food = () => {
+            food.x = random_coordinate(0, canvas.width - grid_size);
+            food.y = random_coordinate(0, canvas.height - grid_size);
+            
+            // Si la nueva comida cae encima del cuerpo de la víbora, volvemos a intentar generar otra.
+            const has_eaten_food = snake.some(part => part.x === food.x && part.y === food.y);
+            if (has_eaten_food) {
+                generate_food();
+            }
+        };
+
+        /**
+         * Purpose: Checks if the snake has collided with the walls of the canvas or with its own body.
+         * Expected Arguments: None
+         * Returns: Boolean (true if a collision occurred, false otherwise).
+         */
+        const has_game_ended = () => {
+            const snake_head = snake[0];
+
+            for (let i = 4; i < snake.length; i++) {
+                if (snake[i].x === snake_head.x && snake[i].y === snake_head.y) return true;
+            }
+
+            const hit_left_wall = snake_head.x < 0;
+            const hit_right_wall = snake_head.x >= canvas.width;
+            const hit_top_wall = snake_head.y < 0;
+            const hit_bottom_wall = snake_head.y >= canvas.height;
+
+            return hit_left_wall || hit_right_wall || hit_top_wall || hit_bottom_wall;
+        };
+
+        /**
+         * Purpose: Updates the movement direction based on standard arrow key inputs while preventing 180-degree immediate turns.
+         * Expected Arguments: 
+         *  - event: The keyboard event object containing keyCode.
+         */
+        const change_direction = (event) => {
+            const LEFT_KEY = 37;
+            const RIGHT_KEY = 39;
+            const UP_KEY = 38;
+            const DOWN_KEY = 40;
+
+            if (is_changing_direction) return;
+            is_changing_direction = true;
+
+            const key_pressed = event.keyCode;
+            const going_up = dy === -grid_size;
+            const going_down = dy === grid_size;
+            const going_right = dx === grid_size;
+            const going_left = dx === -grid_size;
+
+            if (key_pressed === LEFT_KEY && !going_right) {
+                dx = -grid_size;
+                dy = 0;
+            }
+            if (key_pressed === UP_KEY && !going_down) {
+                dx = 0;
+                dy = -grid_size;
+            }
+            if (key_pressed === RIGHT_KEY && !going_left) {
+                dx = grid_size;
+                dy = 0;
+            }
+            if (key_pressed === DOWN_KEY && !going_up) {
+                dx = 0;
+                dy = grid_size;
+            }
+        };
+
+        /**
+         * Purpose: Displays "Game Over!" text in the center of the canvas.
+         * Expected Arguments: None
+         */
+        const game_over_display = () => {
+            ctx.fillStyle = "white";
+            ctx.font = "bold 40px 'Segoe UI'";
+            ctx.textAlign = "center";
+            ctx.fillText("¡Perdiste!", canvas.width / 2, canvas.height / 2);
+            ctx.font = "20px 'Segoe UI'";
+            ctx.fillText("Recarga la página para volver a jugar", canvas.width / 2, canvas.height / 2 + 30);
+        };
+
+        /**
+         * Purpose: Updates the current game speed based on the user's dropdown selection.
+         * Expected Arguments: None
+         */
+        const update_speed = () => {
+            game_speed = parseInt(speed_select.value);
+        };
+
+        /**
+         * Purpose: The core recursive game loop. Updates game state, redraws canvas, checks for endings, and throttles frame rate.
+         * Expected Arguments: None
+         */
+        const main = () => {
+            if (has_game_ended()) {
+                game_over_display();
+                return;
+            }
+
+            is_changing_direction = false;
+
+            setTimeout(() => {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                draw_food();
+                move_snake();
+                draw_snake();
+                main();
+            }, game_speed);
+        };
+
+        /**
+         * Purpose: Bootstraps and kicks off the entire game by binding events, spawning initial food, and starting the loop.
+         * Expected Arguments: None
+         */
+        const start_game = () => {
+            if (game_running) return;
+            game_running = true;
+            start_btn.disabled = true;
+
+            document.addEventListener("keydown", change_direction);
+            speed_select.addEventListener("change", update_speed);
+            update_speed();
+            generate_food();
+            main();
+        };
+
+        // Asignar el evento al botón de inicio
+        start_btn.addEventListener("click", start_game);
+    </script>
+</body>
+</html>
